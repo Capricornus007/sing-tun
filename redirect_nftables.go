@@ -63,7 +63,7 @@ func (r *autoRedirect) setupNFTables(addresses routeAddresses) error {
 	}
 
 	if !r.shouldSkipOutputChain() {
-		outputNATPriority := nftables.ChainPriorityRef(*nftables.ChainPriorityMangle + 2)
+		outputNATPriority := new(*nftables.ChainPriorityMangle + 2)
 		chainOutput := nft.AddChain(&nftables.Chain{
 			Name:     "output",
 			Table:    table,
@@ -155,8 +155,8 @@ func (r *autoRedirect) setupNFTables(addresses routeAddresses) error {
 		r.nftablesCreateResetReject(nft, table, chainForward)
 	}
 
-	preroutingNATPriority := nftables.ChainPriorityRef(*nftables.ChainPriorityNATDest + 2)
-	preroutingRoutePriority := nftables.ChainPriorityRef(*nftables.ChainPriorityNATDest + 3)
+	preroutingNATPriority := new(*nftables.ChainPriorityNATDest + 2)
+	preroutingRoutePriority := new(*nftables.ChainPriorityNATDest + 3)
 	chainPreRouting := nft.AddChain(&nftables.Chain{
 		Name:     "prerouting",
 		Table:    table,
@@ -474,7 +474,7 @@ func (r *autoRedirect) nftablesCreatePreMatchChains(nft *nftables.Conn, table *n
 		Name:     "prerouting_prematch",
 		Table:    table,
 		Hooknum:  nftables.ChainHookPrerouting,
-		Priority: nftables.ChainPriorityRef(*nftables.ChainPriorityNATDest - 1),
+		Priority: new(*nftables.ChainPriorityNATDest - 1),
 		Type:     nftables.ChainTypeFilter,
 	})
 	err := r.nftablesAddPreMatchRules(nft, table, chainPreroutingPreMatch, true)
@@ -487,7 +487,7 @@ func (r *autoRedirect) nftablesCreatePreMatchChains(nft *nftables.Conn, table *n
 			Name:     "output_prematch",
 			Table:    table,
 			Hooknum:  nftables.ChainHookOutput,
-			Priority: nftables.ChainPriorityRef(*nftables.ChainPriorityMangle + 1),
+			Priority: new(*nftables.ChainPriorityMangle + 1),
 			Type:     nftables.ChainTypeRoute,
 		})
 		err = r.nftablesAddPreMatchRules(nft, table, chainOutputPreMatch, false)
