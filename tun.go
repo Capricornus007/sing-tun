@@ -116,6 +116,8 @@ type Options struct {
 	// No work for TCP, do not use.
 	_TXChecksumOffload bool
 
+	autoRedirectIPTablesDNS bool
+
 	// For library usages.
 	EXP_DisableDNSHijack      bool
 	EXP_ExternalConfiguration bool
@@ -169,7 +171,7 @@ func (o *Options) Inet4DNSAddress() ([]netip.Addr, error) {
 		return []netip.Addr{o.Inet4Address[0].Addr().Next()}, nil
 	}
 	if !(len(o.Inet6Address) > 0 && HasNextAddress(o.Inet6Address[0], 1)) {
-		return nil, E.New("no IPv4 server configured and no usable next address in ", o.Inet6Address[0], " for DNS")
+		return nil, E.New("no IPv4 server configured and no usable next address in ", o.Inet4Address[0], " for DNS")
 	}
 	return nil, nil
 }

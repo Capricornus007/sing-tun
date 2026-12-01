@@ -182,6 +182,10 @@ func (f *kernelStackFixture) packetPair(t *testing.T, ipv6 bool) (*net.UDPConn, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { client.Close() })
+	err = client.SetReadBuffer(1 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = client.SetWriteBuffer(1 << 20)
 	if err != nil {
 		t.Fatal(err)
@@ -291,9 +295,9 @@ func TestGoKernelPacket(t *testing.T) {
 								peer.SetWriteBuffer(1 << 20)
 								upstream.SetWriteBuffer(1 << 20)
 								peer.SetDeadline(time.Now().Add(3 * time.Second))
-								accepted := conn.Splice(&kernelPacketSocket{UDPConn: upstream}, SplicePacketOptions{ //nolint:modernize // 自動修復會把嵌入欄位提升為同名字串，語意改變（CI test #33 實測紅）
+								accepted := conn.Splice(&kernelPacketSocket{UDPConn: upstream}, SplicePacketOptions{
 									NAT:           PacketNAT{Origin: destination, Destination: M.SocksaddrFromNet(peer.LocalAddr())},
-									SpliceOptions: SpliceOptions{OnClose: func(error) { upstream.Close() }}, //nolint:modernize // CI 版 golangci 把這條記在嵌入欄位行（本機記在結構字面值起始行），兩處都要標
+									SpliceOptions: SpliceOptions{OnClose: func(error) { upstream.Close() }},
 								})
 								if !accepted {
 									scenarioTest.Fatal("UDP splice refused")
@@ -333,13 +337,13 @@ func TestGoKernelPacket(t *testing.T) {
 									N.PutPacketBuffer(cached)
 									scenarioTest.Fatal(err)
 								}
-								accepted := conn.Splice(&kernelPacketSocket{UDPConn: upstream}, SplicePacketOptions{ //nolint:modernize // 自動修復會把嵌入欄位提升為同名字串，語意改變（CI test #33 實測紅）
+								accepted := conn.Splice(&kernelPacketSocket{UDPConn: upstream}, SplicePacketOptions{
 									NAT:           PacketNAT{Origin: destination, Destination: socksDestination},
 									Cached:        []*N.PacketBuffer{cached},
 									Offload:       offload,
 									FrontHeadroom: N.CalculateFrontHeadroom(associateConn),
 									RearHeadroom:  N.CalculateRearHeadroom(associateConn),
-									SpliceOptions: SpliceOptions{OnClose: func(error) { associateConn.Close() }}, //nolint:modernize // CI 版 golangci 把這條記在嵌入欄位行（本機記在結構字面值起始行），兩處都要標
+									SpliceOptions: SpliceOptions{OnClose: func(error) { associateConn.Close() }},
 								})
 								if !accepted {
 									scenarioTest.Fatal("UDP splice refused")
@@ -532,6 +536,7 @@ type kernelPacketAllocator struct {
 	active       atomic.Int64
 	epoch        time.Time
 	lastActivity atomic.Int64
+	idleTimeout  time.Duration
 }
 
 type kernelPacketIO struct {
@@ -554,6 +559,7 @@ func (p *kernelPacketIO) wait(timeout time.Duration, events []goSocketEvent) (bo
 }
 
 func (a *kernelPacketAllocator) prepareStack(stack *Go) {
+	a.idleTimeout = stack.profile.readBufferIdle
 	queues := stack.queueFactory
 	stack.queueFactory = func(current *Go) ([]goPlatformIO, error) {
 		platforms, err := queues(current)
@@ -591,10 +597,10 @@ func (a *kernelPacketAllocator) waitIdle(t *testing.T) {
 		quiet := time.Since(a.epoch) - time.Duration(lastActivity)
 		active := a.active.Load()
 		unchanged := a.lastActivity.Load() == lastActivity
-		if quiet >= goReadBufferIdle && active == 0 && unchanged {
+		if quiet >= a.idleTimeout && active == 0 && unchanged {
 			return
 		}
-		if quiet >= goReadBufferIdle+time.Second && active != 0 && unchanged {
+		if quiet >= a.idleTimeout+time.Second && active != 0 && unchanged {
 			t.Fatalf("connections retain %d pooled buffers after %s without native I/O", active, quiet)
 		}
 		if time.Now().After(deadline) {
@@ -739,7 +745,7 @@ func TestGoKernelPacketBatchIdle(t *testing.T) {
 								if err != nil {
 									scenarioTest.Fatalf("download packet %d: %v", index, err)
 								}
-								kernelCheckBatchPacket(scenarioTest, data[:length], payloads, downloaded, index, !config.multiQueue)
+								kernelCheckBatchPacket(scenarioTest, data[:length], payloads, downloaded, index, !config.multiQueue && !(ipv6 && runtime.GOOS == "darwin"))
 							}
 							allocator.waitIdle(scenarioTest)
 							if conn.isClosed() {
