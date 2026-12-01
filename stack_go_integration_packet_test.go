@@ -297,7 +297,7 @@ func TestGoKernelPacket(t *testing.T) {
 								peer.SetDeadline(time.Now().Add(3 * time.Second))
 								accepted := conn.Splice(&kernelPacketSocket{UDPConn: upstream}, SplicePacketOptions{
 									NAT:           PacketNAT{Origin: destination, Destination: M.SocksaddrFromNet(peer.LocalAddr())},
-									SpliceOptions: SpliceOptions{OnClose: func(error) { upstream.Close() }},
+									SpliceOptions: {OnClose: func(error) { upstream.Close() }},
 								})
 								if !accepted {
 									scenarioTest.Fatal("UDP splice refused")
